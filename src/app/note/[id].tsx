@@ -233,6 +233,122 @@ function NoteEditor({
     setMenu(page);
   };
 
+  // iOS/Android, notas de texto: el editor ocupa el resto de la pantalla y es lo único que se
+  // desplaza (antes la pantalla y el editor se desplazaban a la vez). Ver `Editor` (`fill`).
+  const fill = isText && editorCapabilities.richText && Platform.OS !== 'web';
+  const trashBanner = (
+    <>
+      {inTrash ? (
+        <View style={[styles.banner, { backgroundColor: colors.surfaceMuted }]}>
+          <Text tone="secondary" style={styles.bannerText}>
+            {t('editor.inTrash', { count: daysLeftInTrash(note.deletedAt!) })}
+          </Text>
+          <Button
+            title={t('common.restore')}
+            variant="secondary"
+            icon="restore"
+            onPress={() => void actions.restore([note])}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+  const titleInput = (
+    <TextInput
+      accessibilityLabel={t('editor.titlePlaceholder')}
+      testID="note-title"
+      value={draft.title}
+      onChangeText={setTitle}
+      editable={editable}
+      placeholder={t('editor.titlePlaceholder')}
+      placeholderTextColor={colors.textMuted}
+      selectionColor={colors.primary}
+      multiline
+      scrollEnabled={false}
+      submitBehavior="blurAndSubmit"
+      // El título es de una sola línea lógica: Intro no inserta saltos.
+      onKeyPress={consumeWebEnter}
+      onContentSizeChange={titleAutoGrow.onContentSizeChange}
+      numberOfLines={titleAutoGrow.numberOfLines}
+      style={[
+        styles.title,
+        typography.title,
+        { fontFamily: fonts.sans, color: colors.text },
+        titleAutoGrow.style,
+      ]}
+    />
+  );
+  const editorElement = (
+    <Editor
+      ref={editorRef}
+      value={draft.doc}
+      onChange={setDoc}
+      editable={editable}
+      autoFocus={!note.title && !note.contentText && !autoRecord}
+      onFormatChange={setFormatState}
+      fill={fill}
+      onCaret={fill ? undefined : followCaret}
+      maxHeight={fill ? undefined : viewport || undefined}
+      images={inlineImages}
+      onShortcut={handleShortcut}
+      onImageFiles={(files) => {
+        void addInlineImages(note.id, files).then((rows) =>
+          editorRef.current?.insertImages?.(rows.map((r) => r.id)),
+        );
+      }}
+      onOpenImage={(id) => {
+        const index = inlineRows.findIndex((a) => a.id === id);
+        if (index !== -1) setOpenInline(index);
+      }}
+      onOpenNote={openLinkedNote}
+      onLinkRequest={() => setLinkPicker(true)}
+    />
+  );
+  const reminderChip = (
+    <>
+      {reminder && !inTrash ? (
+        <ReminderChip
+          fireAt={reminder.fireAt}
+          recurring={reminder.rrule !== null}
+          now={now}
+          onPress={() => openMenu('reminder')}
+        />
+      ) : null}
+    </>
+  );
+  const tagsButton = (
+    <>
+      {tags.length > 0 || editable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            tags.length > 0
+              ? t('editor.tagsLabel', { tags: tags.map((tag) => tag.name).join(', ') })
+              : t('editor.addTags')
+          }
+          disabled={!editable}
+          onPress={() => openMenu('tags')}
+          style={({ pressed }) => [
+            styles.tags,
+            fill && styles.tagsInline,
+            pressed && { opacity: 0.6 },
+          ]}>
+          {tags.map((tag) => (
+            <TagPill key={tag.id} tag={tag} onCard />
+          ))}
+          {editable && tags.length === 0 ? (
+            <>
+              <Icon name="tag" size={14} color={colors.textMuted} />
+              <Text variant="caption" tone="muted">
+                {t('editor.addTags')}
+              </Text>
+            </>
+          ) : null}
+        </Pressable>
+      ) : null}
+    </>
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: background }]}>
       <Stack.Screen
@@ -297,131 +413,72 @@ function NoteEditor({
       />
 
       <KeyboardAvoider style={styles.root} offset={insets.top + 44}>
-        <Animated.ScrollView
-          ref={scrollRef}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          onLayout={(e) => {
-            viewportHeight.current = e.nativeEvent.layout.height;
-            setViewport(e.nativeEvent.layout.height);
-          }}
-          onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
-          scrollEventThrottle={32}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: (editable ? 0 : insets.bottom) + spacing.xxxl },
-          ]}>
-          {inTrash ? (
-            <View style={[styles.banner, { backgroundColor: colors.surfaceMuted }]}>
-              <Text tone="secondary" style={styles.bannerText}>
-                {t('editor.inTrash', { count: daysLeftInTrash(note.deletedAt!) })}
-              </Text>
-              <Button
-                title={t('common.restore')}
-                variant="secondary"
-                icon="restore"
-                onPress={() => void actions.restore([note])}
-              />
-            </View>
-          ) : null}
-
-          <ImageGallery images={images} editable={editable} />
-
-          <TextInput
-            accessibilityLabel={t('editor.titlePlaceholder')}
-            testID="note-title"
-            value={draft.title}
-            onChangeText={setTitle}
-            editable={editable}
-            placeholder={t('editor.titlePlaceholder')}
-            placeholderTextColor={colors.textMuted}
-            selectionColor={colors.primary}
-            multiline
-            scrollEnabled={false}
-            submitBehavior="blurAndSubmit"
-            // El título es de una sola línea lógica: Intro no inserta saltos.
-            onKeyPress={consumeWebEnter}
-            onContentSizeChange={titleAutoGrow.onContentSizeChange}
-            numberOfLines={titleAutoGrow.numberOfLines}
-            style={[
-              styles.title,
-              typography.title,
-              { fontFamily: fonts.sans, color: colors.text },
-              titleAutoGrow.style,
-            ]}
-          />
-
-          {isText ? (
-            <View onLayout={(e) => (editorY.current = e.nativeEvent.layout.y)}>
-              <Editor
-                ref={editorRef}
-                value={draft.doc}
-                onChange={setDoc}
-                editable={editable}
-                autoFocus={!note.title && !note.contentText && !autoRecord}
-                onFormatChange={setFormatState}
-                onCaret={followCaret}
-                maxHeight={viewport || undefined}
-                images={inlineImages}
-                onShortcut={handleShortcut}
-                onImageFiles={(files) => {
-                  void addInlineImages(note.id, files).then((rows) =>
-                    editorRef.current?.insertImages?.(rows.map((r) => r.id)),
-                  );
-                }}
-                onOpenImage={(id) => {
-                  const index = inlineRows.findIndex((a) => a.id === id);
-                  if (index !== -1) setOpenInline(index);
-                }}
-                onOpenNote={openLinkedNote}
-                onLinkRequest={() => setLinkPicker(true)}
-              />
-            </View>
-          ) : (
-            <ChecklistEditor note={note} editable={editable} scrollableRef={scrollRef} />
-          )}
-
-          <AudioList audios={audios} editable={editable} />
-
-          {reminder && !inTrash ? (
-            <ReminderChip
-              fireAt={reminder.fireAt}
-              recurring={reminder.rrule !== null}
-              now={now}
-              onPress={() => openMenu('reminder')}
-            />
-          ) : null}
-
-          {tags.length > 0 || editable ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                tags.length > 0
-                  ? t('editor.tagsLabel', { tags: tags.map((tag) => tag.name).join(', ') })
-                  : t('editor.addTags')
-              }
-              disabled={!editable}
-              onPress={() => openMenu('tags')}
-              style={({ pressed }) => [styles.tags, pressed && { opacity: 0.6 }]}>
-              {tags.map((tag) => (
-                <TagPill key={tag.id} tag={tag} onCard />
-              ))}
-              {editable && tags.length === 0 ? (
-                <>
-                  <Icon name="tag" size={14} color={colors.textMuted} />
-                  <Text variant="caption" tone="muted">
-                    {t('editor.addTags')}
+        {fill ? (
+          <View style={[styles.content, styles.fillContent]}>
+            {trashBanner}
+            <ImageGallery images={images} editable={editable} compact />
+            {titleInput}
+            {/* Mientras se escribe, solo el título y el texto: más sitio con el teclado abierto. */}
+            {!keyboardVisible ? (
+              <View style={styles.details}>
+                <AudioList audios={audios} editable={editable} />
+                {reminderChip}
+                <View style={styles.detailsRow}>
+                  {tagsButton}
+                  <Text variant="caption" tone="muted" numberOfLines={1} style={styles.detailsMeta}>
+                    {t('editor.edited', {
+                      when: formatRelativeDate(note.updatedAt, now, t).toLowerCase(),
+                    })}
+                    {` · ${t('editor.words', { count: words })}`}
                   </Text>
-                </>
-              ) : null}
-            </Pressable>
-          ) : null}
+                </View>
+              </View>
+            ) : null}
+            <View style={styles.fillEditor}>{editorElement}</View>
+          </View>
+        ) : (
+          <Animated.ScrollView
+            ref={scrollRef}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            onLayout={(e) => {
+              viewportHeight.current = e.nativeEvent.layout.height;
+              setViewport(e.nativeEvent.layout.height);
+            }}
+            onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
+            scrollEventThrottle={32}
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: (editable ? 0 : insets.bottom) + spacing.xxxl },
+            ]}>
+            {trashBanner}
 
-          <Text variant="caption" tone="muted" style={styles.meta}>
-            {t('editor.edited', { when: formatRelativeDate(note.updatedAt, now, t).toLowerCase() })}
-            {isText ? ` · ${t('editor.words', { count: words })}` : ''}
-          </Text>
-        </Animated.ScrollView>
+            <ImageGallery images={images} editable={editable} />
+
+            {titleInput}
+
+            {isText ? (
+              <View onLayout={(e) => (editorY.current = e.nativeEvent.layout.y)}>
+                {editorElement}
+              </View>
+            ) : (
+              <ChecklistEditor note={note} editable={editable} scrollableRef={scrollRef} />
+            )}
+
+            <AudioList audios={audios} editable={editable} />
+
+            {reminderChip}
+
+            {tagsButton}
+
+            <Text variant="caption" tone="muted" style={styles.meta}>
+              {t('editor.edited', {
+                when: formatRelativeDate(note.updatedAt, now, t).toLowerCase(),
+              })}
+              {isText ? ` · ${t('editor.words', { count: words })}` : ''}
+            </Text>
+          </Animated.ScrollView>
+        )}
 
         {editable ? (
           <NoteToolbar
@@ -541,4 +598,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
   meta: { textAlign: 'center', marginTop: spacing.xl },
+  fillContent: { flex: 1, paddingBottom: spacing.xs },
+  tagsInline: { marginTop: 0, flexShrink: 1 },
+  detailsMeta: { flexShrink: 0 },
+  fillEditor: { flex: 1, minHeight: 0 },
+  details: { gap: spacing.sm },
+  detailsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
 });

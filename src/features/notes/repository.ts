@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import {
   attachments,
   checklistItems,
@@ -418,8 +419,9 @@ export async function duplicateNote(id: string) {
   const now = Date.now();
   const copyId = uuidv7(now);
   const sortKey = sortKeyBefore(await firstSortKey());
-  db.transaction((tx) => {
-    tx.insert(notes)
+  await withTransaction(db, async (tx) => {
+    await tx
+      .insert(notes)
       .values({
         ...source,
         id: copyId,
@@ -434,7 +436,8 @@ export async function duplicateNote(id: string) {
       })
       .run();
     if (items.length > 0) {
-      tx.insert(checklistItems)
+      await tx
+        .insert(checklistItems)
         .values(
           items.map((item) => ({
             ...item,
@@ -447,7 +450,8 @@ export async function duplicateNote(id: string) {
         .run();
     }
     if (tagRows.length > 0) {
-      tx.insert(noteTags)
+      await tx
+        .insert(noteTags)
         .values(tagRows.map(({ tagId }) => ({ noteId: copyId, tagId, createdAt: now })))
         .run();
     }
@@ -480,9 +484,10 @@ export async function convertNote(id: string, to: 'text' | 'checklist') {
       .map((l) => l.trim())
       .filter(Boolean);
     const keys = sortKeysBetween(null, null, lines.length);
-    db.transaction((tx) => {
+    await withTransaction(db, async (tx) => {
       if (lines.length > 0) {
-        tx.insert(checklistItems)
+        await tx
+          .insert(checklistItems)
           .values(
             lines.map((text, i) => ({
               id: uuidv7(now),
@@ -495,7 +500,8 @@ export async function convertNote(id: string, to: 'text' | 'checklist') {
           )
           .run();
       }
-      tx.update(notes)
+      await tx
+        .update(notes)
         .set({
           type: 'checklist',
           contentJson: null,
@@ -514,12 +520,14 @@ export async function convertNote(id: string, to: 'text' | 'checklist') {
     .where(and(eq(checklistItems.noteId, id), isNull(checklistItems.deletedAt)))
     .orderBy(asc(checklistItems.isChecked), asc(checklistItems.sortKey));
   const text = items.map((i) => i.text).join('\n');
-  db.transaction((tx) => {
-    tx.update(checklistItems)
+  await withTransaction(db, async (tx) => {
+    await tx
+      .update(checklistItems)
       .set({ deletedAt: now, updatedAt: now })
       .where(eq(checklistItems.noteId, id))
       .run();
-    tx.update(notes)
+    await tx
+      .update(notes)
       .set({
         type: 'text',
         contentJson: serializeDoc(textToDoc(text)),

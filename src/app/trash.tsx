@@ -14,7 +14,7 @@ import { spacing } from '@/theme';
 export default function TrashScreen() {
   const layout = useSettingsStore((s) => s.notesLayout);
   const { t } = useTranslation();
-  const { data: notes } = useLiveQuery(notesQuery({ scope: 'trash' }));
+  const { data: notes, updatedAt: notesAt } = useLiveQuery(notesQuery({ scope: 'trash' }));
 
   return (
     <Screen edges={[]} contentStyle={styles.screen}>
@@ -32,6 +32,7 @@ export default function TrashScreen() {
       />
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         meta={(note) => {
           const days = daysLeftInTrash(note.deletedAt ?? Date.now());

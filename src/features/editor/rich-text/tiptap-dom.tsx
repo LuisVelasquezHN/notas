@@ -5,7 +5,7 @@ import { Highlight } from '@tiptap/extension-highlight';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import { Placeholder } from '@tiptap/extensions';
-import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
 import { useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
@@ -70,6 +70,8 @@ export type TipTapTheme = {
   fontSize: number;
   lineHeight: number;
   minHeight: number;
+  /** Espacio bajo el texto (cuando el editor se desplaza por dentro). */
+  bottomPadding: number;
 };
 
 type Props = {
@@ -162,12 +164,27 @@ const AttachmentImage = Node.create({
 });
 
 /**
+ * Pone el cursor y el foco. No usa el comando `focus` de TipTap: en iOS (y Safari con pantalla
+ * táctil) enfoca al momento, el navegador cambia la selección por su cuenta y TipTap aplica después
+ * su transacción sobre el estado anterior ("Applying a mismatched transaction").
+ */
+function focusAt(editor: Editor, at: number | 'end') {
+  const { state, view } = editor;
+  const selection =
+    at === 'end'
+      ? Selection.atEnd(state.doc)
+      : TextSelection.near(state.doc.resolve(Math.min(at, state.doc.content.size)));
+  view.dispatch(state.tr.setSelection(selection));
+  view.focus();
+}
+
+/**
  * Tras insertar algo elegido en una hoja (enlace, contraseña…): al cerrarse la hoja, el navegador
  * devuelve el foco al editor y el cursor saltaba al principio. Se vuelve a dejar donde estaba.
  */
 function keepCaret(editor: Editor, at: number = editor.state.selection.to) {
   const restore = () => {
-    if (!editor.isDestroyed) editor.commands.focus(at);
+    if (!editor.isDestroyed) focusAt(editor, at);
   };
   restore();
   // El foco vuelve al terminar la animación de cierre: se recoloca justo después.
@@ -361,7 +378,8 @@ export default function TipTapDom({
     // En web (React DOM normal) se evita renderizar en el primer pase sin el DOM listo.
     immediatelyRender: false,
     editable,
-    autofocus: autoFocus ? 'end' : false,
+    // El foco inicial lo pone el efecto de abajo (el de TipTap fallaba en Safari).
+    autofocus: false,
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label },
       // Imagen del texto: el primer toque la selecciona (tamaño, mover) y el segundo la abre; en
@@ -455,6 +473,18 @@ export default function TipTapDom({
     editor?.setEditable(editable);
   }, [editor, editable]);
 
+  // Foco al final al abrir una nota nueva. Con `autofocus` de TipTap, en Safari se aplicaba una
+  // transacción sobre un estado ya cambiado ("Applying a mismatched transaction").
+  const focusOnMount = useRef(autoFocus);
+  useEffect(() => {
+    if (!editor || !focusOnMount.current) return;
+    focusOnMount.current = false;
+    const timer = setTimeout(() => {
+      if (!editor.isDestroyed) focusAt(editor, 'end');
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [editor]);
+
   useEffect(() => {
     if (!editor) return;
     hostHandlers.set(editor, {
@@ -509,7 +539,7 @@ export default function TipTapDom({
         if (editor && action) applyFormat(editor, action);
       },
       focus: () => {
-        editor?.commands.focus();
+        editor?.view.focus();
       },
       insertImages: (ids: JSONValue) => {
         if (!editor || !Array.isArray(ids)) return;
@@ -569,7 +599,7 @@ export default function TipTapDom({
         className="notas-editor"
         // Tocar el hueco bajo el texto también enfoca el editor (al final).
         onClick={(e) => {
-          if (editor && e.target === e.currentTarget) editor.commands.focus('end');
+          if (editor && e.target === e.currentTarget) focusAt(editor, 'end');
         }}
       />
     </div>
@@ -718,7 +748,7 @@ ${styleVariables(t.scheme)}
 }
 html, body { margin: 0; padding: 0; background: transparent; }
 body { -webkit-text-size-adjust: 100%; }
-.notas-editor { min-height: ${t.minHeight}px; cursor: text; }
+.notas-editor { min-height: ${t.minHeight}px; cursor: text; padding-bottom: ${t.bottomPadding}px; }
 .notas-editor .ProseMirror {
   min-height: ${t.minHeight}px;
   outline: none;

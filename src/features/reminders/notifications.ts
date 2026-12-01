@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
-import Storage from 'expo-sqlite/kv-store';
+import { kv } from '@/lib/kv';
 import { Platform } from 'react-native';
 
 import { currentLocale, t } from '@/i18n';
@@ -128,7 +128,7 @@ const HANDLED_KEY = 'reminders.handledResponses';
 const HANDLED_MAX = 20;
 
 async function alreadyHandled(key: string): Promise<boolean> {
-  const raw = (await Storage.getItemAsync(HANDLED_KEY)) ?? '[]';
+  const raw = (await kv.getItem(HANDLED_KEY)) ?? '[]';
   let list: string[] = [];
   try {
     list = JSON.parse(raw) as string[];
@@ -136,7 +136,7 @@ async function alreadyHandled(key: string): Promise<boolean> {
     list = [];
   }
   if (list.includes(key)) return true;
-  await Storage.setItemAsync(HANDLED_KEY, JSON.stringify([...list, key].slice(-HANDLED_MAX)));
+  await kv.setItem(HANDLED_KEY, JSON.stringify([...list, key].slice(-HANDLED_MAX)));
   return false;
 }
 

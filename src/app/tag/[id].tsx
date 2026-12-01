@@ -24,7 +24,7 @@ export default function TagScreen() {
   const { t } = useTranslation();
   const { data, updatedAt } = useLiveQuery(tagQuery(id), [id]);
   const tag = data[0];
-  const { data: notes } = useFilteredNotes({ tagIds: [id] }, { sortBy });
+  const { data: notes, updatedAt: notesAt } = useFilteredNotes({ tagIds: [id] }, { sortBy });
   const [menuOpen, setMenuOpen] = useState(false);
   const [form, setForm] = useState<TagFormTarget | null>(null);
 
@@ -57,6 +57,7 @@ export default function TagScreen() {
 
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         reorderable
         ListEmptyComponent={

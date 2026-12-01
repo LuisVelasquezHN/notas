@@ -20,6 +20,7 @@ import { MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
 import { NoteActionsSheet } from './note-actions-sheet';
 import { NoteCard, type CardImage } from './note-card';
+import { NoteListSkeleton } from './note-list-skeleton';
 import { SelectionBar } from './selection-bar';
 import { SortableNoteGrid } from './sortable-note-grid';
 
@@ -32,6 +33,8 @@ type NoteListProps = {
   meta?: (note: Note) => string | undefined;
   /** Palabras buscadas (búsqueda): se resaltan en las tarjetas. */
   highlight?: string[];
+  /** Las notas aún no han llegado (primera consulta): se muestran tarjetas de relleno. */
+  loading?: boolean;
   /**
    * La lista sigue el orden de las preferencias: con "Manual" se puede arrastrar.
    * (No en búsqueda ni papelera, que tienen su propio orden.)
@@ -69,6 +72,7 @@ export function NoteList({
   ListEmptyComponent,
   meta,
   highlight,
+  loading = false,
   reorderable = false,
 }: NoteListProps) {
   const columns = useGridColumns();
@@ -101,7 +105,7 @@ export function NoteList({
     return () => sub.remove();
   }, [selecting, clearSelection]);
 
-  const { data: items } = useLiveQuery(allChecklistItemsQuery());
+  const { data: items, updatedAt: itemsAt } = useLiveQuery(allChecklistItemsQuery());
   const itemsByNote = useMemo(
     () =>
       groupBy<ChecklistPreviewItem, ChecklistPreviewItem>(
@@ -111,8 +115,8 @@ export function NoteList({
       ),
     [items],
   );
-  const { data: tags } = useLiveQuery(tagsQuery());
-  const { data: pairs } = useLiveQuery(noteTagsQuery());
+  const { data: tags, updatedAt: tagsAt } = useLiveQuery(tagsQuery());
+  const { data: pairs, updatedAt: pairsAt } = useLiveQuery(noteTagsQuery());
   const tagsByNote = useMemo(() => {
     const byId = new Map(tags.map((t) => [t.id, t]));
     const map = groupBy<(typeof pairs)[number], Tag>(
@@ -126,7 +130,7 @@ export function NoteList({
   }, [tags, pairs]);
 
   // Próximo recordatorio de cada nota (la consulta viene ordenada por hora).
-  const { data: activeReminders } = useLiveQuery(activeRemindersQuery());
+  const { data: activeReminders, updatedAt: remindersAt } = useLiveQuery(activeRemindersQuery());
   const remindersByNote = useMemo(() => {
     const map = new Map<string, { fireAt: number; recurring: boolean }>();
     for (const r of activeReminders) {
@@ -136,12 +140,15 @@ export function NoteList({
   }, [activeReminders]);
   const now = useNow(60_000);
 
-  const { data: firstImages } = useLiveQuery(firstImagesQuery());
+  const { data: firstImages, updatedAt: imagesAt } = useLiveQuery(firstImagesQuery());
   const imagesByNote = useMemo(
     () => new Map<string, CardImage>(firstImages.map((i) => [i.noteId, i])),
     [firstImages],
   );
-  const { data: counts } = useLiveQuery(attachmentCountsQuery());
+  const { data: counts, updatedAt: countsAt } = useLiveQuery(attachmentCountsQuery());
+  // Hasta tener todo, la cuadrícula no se dibuja: cada dato cambia el alto de las tarjetas y,
+  // llegando por separado, las tarjetas se amontonaban hasta recolocarse.
+  const ready = !loading && !!(itemsAt && tagsAt && pairsAt && remindersAt && imagesAt && countsAt);
   const attachmentsByNote = useMemo(() => {
     const map = new Map<string, AttachmentCounts>();
     for (const { noteId, kind, count } of counts) {
@@ -172,7 +179,14 @@ export function NoteList({
   );
 
   let body: ReactElement;
-  if (notes.length === 0 && ListEmptyComponent) {
+  if (!ready) {
+    body = (
+      <View style={styles.loading}>
+        {ListHeaderComponent ? <View style={styles.header}>{ListHeaderComponent}</View> : null}
+        <NoteListSkeleton columns={grid ? columns : 1} />
+      </View>
+    );
+  } else if (notes.length === 0 && ListEmptyComponent) {
     body = (
       <View style={styles.empty}>
         {ListHeaderComponent}
@@ -248,6 +262,7 @@ export function NoteList({
 
 const styles = StyleSheet.create({
   empty: { flex: 1, paddingHorizontal: spacing.lg },
+  loading: { flex: 1 },
   content: { paddingHorizontal: spacing.lg - spacing.xs, paddingBottom: 120 },
   header: { paddingHorizontal: spacing.xs },
   cell: { padding: spacing.xs },

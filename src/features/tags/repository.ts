@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import { noteTags, notes, tags, type Tag } from '@/db/schema';
 import { uuidv7 } from '@/lib/ids';
 import type { NoteColor } from '@/theme/tokens';
@@ -130,19 +131,21 @@ export async function setTagOnNotes(tagId: string, noteIds: string[], assigned: 
   if (noteIds.length === 0) return;
   const db = getDb();
   const now = Date.now();
-  db.transaction((tx) => {
+  await withTransaction(db, async (tx) => {
     if (assigned) {
-      tx.insert(noteTags)
+      await tx
+        .insert(noteTags)
         .values(noteIds.map((noteId) => ({ noteId, tagId, createdAt: now })))
         .onConflictDoNothing()
         .run();
     } else {
-      tx.delete(noteTags)
+      await tx
+        .delete(noteTags)
         .where(and(eq(noteTags.tagId, tagId), inArray(noteTags.noteId, noteIds)))
         .run();
     }
     // Cambiar etiquetas cuenta como modificar la nota (y la marca para una futura sincronización).
-    tx.update(notes).set({ updatedAt: now }).where(inArray(notes.id, noteIds)).run();
+    await tx.update(notes).set({ updatedAt: now }).where(inArray(notes.id, noteIds)).run();
   });
 }
 

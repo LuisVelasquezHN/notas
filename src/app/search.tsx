@@ -37,7 +37,7 @@ export default function SearchScreen() {
 
   const filter: NoteFilter = { ...criteria, search: search || undefined };
   const active = !isFilterEmpty(filter);
-  const { data } = useFilteredNotes(filter);
+  const { data, updatedAt: notesAt } = useFilteredNotes(filter);
   const results = active ? data : [];
   const terms = useMemo(() => searchTerms(search), [search]);
 
@@ -97,6 +97,7 @@ export default function SearchScreen() {
 
       <NoteList
         notes={results}
+        loading={active && !notesAt}
         layout={layout}
         highlight={terms}
         ListHeaderComponent={

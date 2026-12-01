@@ -1,6 +1,6 @@
 import type { AESEncryptionKey } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import Storage from 'expo-sqlite/kv-store';
+import { kv } from '@/lib/kv';
 
 import { exportKey, importKey } from './crypto';
 
@@ -22,7 +22,7 @@ const options = (prompt: string): SecureStore.SecureStoreOptions => ({
 });
 
 export function isBiometricUnlockEnabled(vaultId: string): boolean {
-  return Storage.getItemSync(flagName(vaultId)) === '1';
+  return kv.getItem(flagName(vaultId)) === '1';
 }
 
 export async function enableBiometricUnlock(
@@ -31,11 +31,11 @@ export async function enableBiometricUnlock(
   prompt: string,
 ) {
   await SecureStore.setItemAsync(itemName(vaultId), await exportKey(key), options(prompt));
-  Storage.setItemSync(flagName(vaultId), '1');
+  kv.setItem(flagName(vaultId), '1');
 }
 
 export async function disableBiometricUnlock(vaultId: string) {
-  Storage.removeItemSync(flagName(vaultId));
+  kv.removeItem(flagName(vaultId));
   await SecureStore.deleteItemAsync(itemName(vaultId)).catch(() => undefined);
 }
 

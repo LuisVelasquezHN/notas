@@ -25,7 +25,7 @@
         },
         {
           "key": "Cross-Origin-Embedder-Policy",
-          "value": "credentialless"
+          "value": "require-corp"
         },
         {
           "key": "X-Content-Type-Options",

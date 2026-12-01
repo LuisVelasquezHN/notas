@@ -26,10 +26,10 @@ export default function FolderScreen() {
   const sortBy = useSettingsStore((s) => s.notesSortBy);
   const { t } = useTranslation();
   const { data: folders, updatedAt } = useLiveQuery(foldersQuery());
-  const { data: notes } = useLiveQuery(notesQuery({ scope: 'active', folderId: id, sortBy }), [
-    id,
-    sortBy,
-  ]);
+  const { data: notes, updatedAt: notesAt } = useLiveQuery(
+    notesQuery({ scope: 'active', folderId: id, sortBy }),
+    [id, sortBy],
+  );
   const [form, setForm] = useState<FolderFormTarget | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -100,6 +100,7 @@ export default function FolderScreen() {
 
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         reorderable
         ListHeaderComponent={header}

@@ -1,4 +1,3 @@
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,9 +5,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui';
 import { openDatabase, type Database } from '@/db';
+import { useDatabaseMigrations } from '@/db/migrate';
 import type { DataScope } from '@/db/scope';
 import { ensureSearchIndex } from '@/db/search-index';
 import { acquireDatabaseLock } from '@/db/tab-lock';
+import { installWebSqliteFixes } from '@/db/web-sqlite';
 import { purgeAttachments } from '@/features/attachments/repository';
 import { purgeExpiredTrash } from '@/features/notes/repository';
 import { resolveInitialScope } from '@/features/sync/account-scope';
@@ -25,7 +26,8 @@ import { useSecurityStore } from '@/stores/security-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { spacing, useTheme } from '@/theme';
 
-import migrations from '../../drizzle/migrations';
+// Antes de abrir ninguna base de datos (ver `db/web-sqlite.web.ts`).
+installWebSqliteFixes();
 
 /**
  * Prepara todo lo necesario antes de renderizar la app:
@@ -113,7 +115,7 @@ function useHydrated(): boolean {
 }
 
 function Migrations({ db, children }: { db: Database; children: ReactNode }) {
-  const { success, error } = useMigrations(db, migrations);
+  const { success, error } = useDatabaseMigrations(db);
   const [ready, setReady] = useState(false);
   const [startupError, setStartupError] = useState<Error | null>(null);
 

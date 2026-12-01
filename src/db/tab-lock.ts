@@ -3,3 +3,5 @@
  * Ver `tab-lock.web.ts`.
  */
 export async function acquireDatabaseLock(_onWaiting: () => void): Promise<void> {}
+
+export function releaseDatabaseLock() {}

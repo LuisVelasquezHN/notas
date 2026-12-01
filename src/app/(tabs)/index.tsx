@@ -15,7 +15,10 @@ export default function NotesScreen() {
   const layout = useSettingsStore((s) => s.notesLayout);
   const sortBy = useSettingsStore((s) => s.notesSortBy);
   const { t } = useTranslation();
-  const { data: notes } = useLiveQuery(notesQuery({ scope: 'active', sortBy }), [sortBy]);
+  const { data: notes, updatedAt: notesAt } = useLiveQuery(
+    notesQuery({ scope: 'active', sortBy }),
+    [sortBy],
+  );
 
   return (
     <Screen contentStyle={styles.screen}>
@@ -38,6 +41,7 @@ export default function NotesScreen() {
 
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         reorderable
         ListEmptyComponent={

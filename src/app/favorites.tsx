@@ -16,7 +16,7 @@ export default function FavoritesScreen() {
   const layout = useSettingsStore((s) => s.notesLayout);
   const sortBy = useSettingsStore((s) => s.notesSortBy);
   const { t } = useTranslation();
-  const { data: notes } = useFilteredNotes(FAVORITES, { sortBy });
+  const { data: notes, updatedAt: notesAt } = useFilteredNotes(FAVORITES, { sortBy });
 
   return (
     <Screen edges={[]} contentStyle={{ paddingHorizontal: 0, paddingTop: spacing.sm }}>
@@ -31,6 +31,7 @@ export default function FavoritesScreen() {
       />
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         reorderable
         ListEmptyComponent={

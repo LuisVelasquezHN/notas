@@ -35,6 +35,7 @@ export function RichTextEditor({
   onCaret,
   onSelectionText,
   maxHeight,
+  fill = false,
   images,
   onShortcut,
   onImageFiles,
@@ -43,6 +44,8 @@ export function RichTextEditor({
   onLinkRequest,
 }: EditorAdapterProps) {
   const [contentHeight, setContentHeight] = useState(MIN_HEIGHT);
+  const native = Platform.OS !== 'web';
+  const fillMode = fill && native;
   const { colors, scheme } = useTheme();
   const textSize =
     EDITOR_TEXT_SIZES[useSettingsStore((s) => s.editorTextSize)] ?? EDITOR_TEXT_SIZES.normal;
@@ -58,24 +61,27 @@ export function RichTextEditor({
       fontSize: textSize.fontSize,
       lineHeight: textSize.lineHeight,
       minHeight: MIN_HEIGHT,
+      // Con `fill` el final del texto no queda pegado a la barra de abajo.
+      bottomPadding: fillMode ? 48 : 0,
     }),
-    [textColor, colors, scheme, textSize],
+    [textColor, colors, scheme, textSize, fillMode],
   );
 
-  const native = Platform.OS !== 'web';
   const limit = maxHeight && maxHeight > MIN_HEIGHT ? maxHeight : Infinity;
-  const overflow = native && contentHeight > limit;
-  const height = native ? Math.max(MIN_HEIGHT, Math.min(contentHeight, limit)) : undefined;
+  const overflow = fillMode || (native && contentHeight > limit);
+  const height =
+    native && !fillMode ? Math.max(MIN_HEIGHT, Math.min(contentHeight, limit)) : undefined;
+  const sized = fillMode ? styles.fill : height !== undefined ? { height } : null;
 
   return (
-    <View style={[styles.root, height !== undefined && { height }]}>
+    <View style={[fillMode ? styles.fill : styles.root, sized]}>
       <TipTapDom
         // `EditorHandle` es la misma forma, con el comando ya tipado.
         ref={ref as Ref<TipTapHandle> | undefined}
         dom={{
           scrollEnabled: overflow,
-          style: [styles.webview, height !== undefined && { height }],
-          containerStyle: [styles.webview, height !== undefined && { height }],
+          style: [styles.webview, sized],
+          containerStyle: [styles.webview, sized],
           // El teclado lo gestiona la pantalla.
           hideKeyboardAccessoryView: true,
           keyboardDisplayRequiresUserAction: false,
@@ -105,5 +111,6 @@ export function RichTextEditor({
 
 const styles = StyleSheet.create({
   root: { minHeight: MIN_HEIGHT },
+  fill: { flex: 1 },
   webview: { backgroundColor: 'transparent', minHeight: MIN_HEIGHT },
 });

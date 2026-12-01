@@ -21,7 +21,11 @@ export default defineConfig({
     locale: 'es-ES',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /safari\.spec/ },
+    // Safari: el aislamiento (no admite COEP `credentialless`) y OPFS. Abre su propio contexto.
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /safari\.spec/ },
+  ],
   webServer: {
     command: `npx expo export -p web && npx expo serve --port ${PORT}`,
     url: `http://localhost:${PORT}`,

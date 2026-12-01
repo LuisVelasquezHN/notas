@@ -1,6 +1,7 @@
 import { and, asc, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import {
   attachments,
   notes,
@@ -130,10 +131,10 @@ export async function addAttachments(noteId: string, inputs: NewAttachmentInput[
     });
   }
   const now = Date.now();
-  db.transaction((tx) => {
-    tx.insert(attachments).values(rows).run();
+  await withTransaction(db, async (tx) => {
+    await tx.insert(attachments).values(rows).run();
     // Añadir un adjunto es editar la nota.
-    tx.update(notes).set({ updatedAt: now }).where(eq(notes.id, noteId)).run();
+    await tx.update(notes).set({ updatedAt: now }).where(eq(notes.id, noteId)).run();
   });
   return rows;
 }
