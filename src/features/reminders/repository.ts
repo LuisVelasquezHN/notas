@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import { checklistItems, notes, reminders, type ChecklistItem, type Reminder } from '@/db/schema';
 import { setItemChecked } from '@/features/checklist/repository';
 import { t } from '@/i18n';
@@ -168,25 +169,29 @@ export async function setItemDue(item: Pick<ChecklistItem, 'id' | 'noteId'>, due
     .from(reminders)
     .where(and(eq(reminders.checklistItemId, item.id), isNull(reminders.deletedAt)))
     .limit(1);
-  db.transaction((tx) => {
-    tx.update(checklistItems)
+  await withTransaction(db, async (tx) => {
+    await tx
+      .update(checklistItems)
       .set({ dueAt, updatedAt: now })
       .where(eq(checklistItems.id, item.id))
       .run();
     if (dueAt === null) {
       if (existing) {
-        tx.update(reminders)
+        await tx
+          .update(reminders)
           .set({ deletedAt: now, updatedAt: now })
           .where(eq(reminders.id, existing.id))
           .run();
       }
     } else if (existing) {
-      tx.update(reminders)
+      await tx
+        .update(reminders)
         .set({ fireAt: dueAt, rrule: null, status: 'scheduled', updatedAt: now })
         .where(eq(reminders.id, existing.id))
         .run();
     } else {
-      tx.insert(reminders)
+      await tx
+        .insert(reminders)
         .values({
           id: uuidv7(now),
           noteId: item.noteId,

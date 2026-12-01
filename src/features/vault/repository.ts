@@ -2,6 +2,7 @@ import { asc, desc, eq, isNull } from 'drizzle-orm';
 import type { AESEncryptionKey } from 'expo-crypto';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import { secureNotes, vaults, type SecureNote } from '@/db/schema';
 import type { EditorDoc } from '@/features/editor/doc';
 import { uuidv7 } from '@/lib/ids';
@@ -92,14 +93,15 @@ async function mergeVaults() {
       continue;
     }
     const now = Date.now();
-    getDb().transaction((tx) => {
+    await withTransaction(getDb(), async (tx) => {
       for (const m of moved) {
-        tx.update(secureNotes)
+        await tx
+          .update(secureNotes)
           .set({ vaultId: primaryId, payload: m.payload, updatedAt: now })
           .where(eq(secureNotes.id, m.id))
           .run();
       }
-      tx.delete(vaults).where(eq(vaults.id, vaultId)).run();
+      await tx.delete(vaults).where(eq(vaults.id, vaultId)).run();
     });
     await disableBiometricUnlock(vaultId);
   }
@@ -167,9 +169,9 @@ export async function changeVaultPassword(password: string) {
 /** Borra la bóveda y todas sus notas (contraseña olvidada). No se puede deshacer. */
 export async function resetVault() {
   const rows = await getDb().select({ id: vaults.id }).from(vaults);
-  getDb().transaction((tx) => {
-    tx.delete(secureNotes).run();
-    tx.delete(vaults).run();
+  await withTransaction(getDb(), async (tx) => {
+    await tx.delete(secureNotes).run();
+    await tx.delete(vaults).run();
   });
   for (const row of rows) await disableBiometricUnlock(row.id);
   useVaultStore.getState().lock();

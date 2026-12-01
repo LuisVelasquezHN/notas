@@ -45,6 +45,11 @@ export type EditorAdapterProps = {
   /** Respuesta a `requestSelection` (cadena vacía si no hay nada seleccionado). */
   onSelectionText?: (text: string) => void;
   /**
+   * iOS/Android: el editor ocupa todo el alto disponible (el del contenedor) y es lo único que se
+   * desplaza, sin `maxHeight` ni scroll de la pantalla alrededor. En web no cambia nada.
+   */
+  fill?: boolean;
+  /**
    * Alto máximo del editor (iOS/Android): con más contenido, el editor se desplaza por dentro en
    * vez de crecer (normalmente, el alto visible de la pantalla).
    */

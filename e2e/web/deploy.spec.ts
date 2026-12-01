@@ -6,7 +6,7 @@ test('sirve las cabeceras de aislamiento en todas las rutas', async ({ request }
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()['cross-origin-opener-policy'], path).toBe('same-origin');
-    expect(response.headers()['cross-origin-embedder-policy'], path).toBe('credentialless');
+    expect(response.headers()['cross-origin-embedder-policy'], path).toBe('require-corp');
   }
 });
 

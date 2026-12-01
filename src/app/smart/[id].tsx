@@ -46,7 +46,7 @@ export default function SmartFolderScreen() {
   const { data, updatedAt } = useLiveQuery(savedFilterQuery(id), [id]);
   const saved = data[0];
   const filter = useMemo(() => parseFilter(saved?.queryJson), [saved?.queryJson]);
-  const { data: notes } = useFilteredNotes(filter, { sortBy });
+  const { data: notes, updatedAt: notesAt } = useFilteredNotes(filter, { sortBy });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [form, setForm] = useState<SmartFolderFormTarget | null>(null);
@@ -111,6 +111,7 @@ export default function SmartFolderScreen() {
 
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         reorderable
         ListEmptyComponent={

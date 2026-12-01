@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import { fileExtension } from '@/features/attachments/mime';
 import { readFileBase64, storeBase64 } from '@/features/attachments/storage';
 
@@ -170,38 +171,40 @@ async function storeAttachmentFiles(
 const withoutFile = ({ file: _file, ...row }: BackupAttachment) => row;
 
 /** Aplica el plan en una transacción, en orden de dependencias. */
-function apply(plan: ImportPlan) {
+async function apply(plan: ImportPlan) {
   const t = BACKUP_TABLES;
-  getDb().transaction((tx) => {
-    const run = <K extends Exclude<keyof BackupData, 'noteTags'>>(
+  await withTransaction(getDb(), async (tx) => {
+    const run = async <K extends Exclude<keyof BackupData, 'noteTags'>>(
       key: K,
       rows: { insert: object[]; update: object[] },
     ) => {
       const table = t[key] as typeof t.notes;
       for (const row of rows.insert)
-        tx.insert(table)
+        await tx
+          .insert(table)
           .values(row as never)
           .run();
       for (const row of rows.update) {
-        tx.update(table)
+        await tx
+          .update(table)
           .set(row as never)
           .where(eq(table.id, (row as { id: string }).id))
           .run();
       }
     };
-    run('folders', plan.folders);
-    run('notes', plan.notes);
-    run('checklistItems', plan.checklistItems);
-    run('tags', plan.tags);
-    for (const pair of plan.noteTags.insert) tx.insert(t.noteTags).values(pair).run();
-    run('reminders', plan.reminders);
-    run('attachments', {
+    await run('folders', plan.folders);
+    await run('notes', plan.notes);
+    await run('checklistItems', plan.checklistItems);
+    await run('tags', plan.tags);
+    for (const pair of plan.noteTags.insert) await tx.insert(t.noteTags).values(pair).run();
+    await run('reminders', plan.reminders);
+    await run('attachments', {
       insert: plan.attachments.insert.map(withoutFile),
       update: plan.attachments.update.map(withoutFile),
     });
-    run('savedFilters', plan.savedFilters);
-    run('vaults', plan.vaults);
-    run('secureNotes', plan.secureNotes);
+    await run('savedFilters', plan.savedFilters);
+    await run('vaults', plan.vaults);
+    await run('secureNotes', plan.secureNotes);
   });
 }
 
@@ -212,7 +215,7 @@ export async function importBackup(backup: BackupFile): Promise<ImportSummary> {
     insert: await storeAttachmentFiles(plan.attachments.insert, backup.files),
     update: await storeAttachmentFiles(plan.attachments.update, backup.files),
   };
-  apply(plan);
+  await apply(plan);
   return {
     notesAdded: plan.notes.insert.length,
     notesUpdated: plan.notes.update.length,

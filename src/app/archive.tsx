@@ -14,7 +14,10 @@ export default function ArchiveScreen() {
   const layout = useSettingsStore((s) => s.notesLayout);
   const sortBy = useSettingsStore((s) => s.notesSortBy);
   const { t } = useTranslation();
-  const { data: notes } = useLiveQuery(notesQuery({ scope: 'archived', sortBy }), [sortBy]);
+  const { data: notes, updatedAt: notesAt } = useLiveQuery(
+    notesQuery({ scope: 'archived', sortBy }),
+    [sortBy],
+  );
 
   return (
     <Screen edges={[]} contentStyle={{ paddingHorizontal: 0, paddingTop: spacing.sm }}>
@@ -29,6 +32,7 @@ export default function ArchiveScreen() {
       />
       <NoteList
         notes={notes}
+        loading={!notesAt}
         layout={layout}
         reorderable
         ListEmptyComponent={

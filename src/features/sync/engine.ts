@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, like, sql } from 'drizzle-orm';
-import Storage from 'expo-sqlite/kv-store';
+import { kv as keyValue } from '@/lib/kv';
 
-import { getDb } from '@/db/client';
+import { getDb, type Database } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import {
   noteTags,
   noteVersions,
@@ -60,7 +61,7 @@ const kv = {
 };
 
 export function lastSyncedAt(userId: string): number | null {
-  const value = Storage.getItemSync(kv.lastSync(userId));
+  const value = keyValue.getItem(kv.lastSync(userId));
   return value ? Number(value) : null;
 }
 
@@ -95,7 +96,7 @@ async function syncOnce() {
     await pull(userId);
     await push(userId);
     const now = Date.now();
-    Storage.setItemSync(kv.lastSync(userId), String(now));
+    keyValue.setItem(kv.lastSync(userId), String(now));
     useSyncStore.getState().setStatus('idle', now);
   } catch (e) {
     console.warn('Sync: error', e);
@@ -113,9 +114,9 @@ export async function hasPendingChanges(): Promise<boolean> {
 
 /** Olvida el estado de sincronización de una cuenta eliminada. */
 export function forgetAccount(userId: string) {
-  Storage.removeItemSync(kv.cursor(userId));
-  Storage.removeItemSync(kv.lastSync(userId));
-  Storage.removeItemSync(kv.prepared(userId));
+  keyValue.removeItem(kv.cursor(userId));
+  keyValue.removeItem(kv.lastSync(userId));
+  keyValue.removeItem(kv.prepared(userId));
 }
 
 /** Clave de la versión anterior (una sola base de datos): a quién pertenecían sus datos. */
@@ -141,12 +142,12 @@ export async function clearLocalData(): Promise<void> {
   lockVault();
   const vaultIds = await getDb().select({ id: vaults.id }).from(vaults);
   for (const { id } of vaultIds) await disableBiometricUnlock(id);
-  getDb().transaction((tx) => {
-    setApplying(tx, true);
-    tx.delete(noteVersions).run();
-    for (const key of [...SYNC_TABLE_KEYS].reverse()) tx.delete(SYNC_TABLES[key].table).run();
-    tx.delete(syncOutbox).run();
-    setApplying(tx, false);
+  await withTransaction(getDb(), async (tx) => {
+    await setApplying(tx, true);
+    await tx.delete(noteVersions).run();
+    for (const key of [...SYNC_TABLE_KEYS].reverse()) await tx.delete(SYNC_TABLES[key].table).run();
+    await tx.delete(syncOutbox).run();
+    await setApplying(tx, false);
   });
   // Ficheros de los adjuntos; las notificaciones se cancelan solas (el scheduler ve el cambio).
   await cleanupAfterDelete();
@@ -170,10 +171,10 @@ export async function syncIfPending(): Promise<void> {
  * subir (p. ej. notas pasadas desde el uso sin cuenta) y se baja la cuenta entera.
  */
 async function prepareAccount(userId: string) {
-  if (Storage.getItemSync(kv.prepared(userId)) === '1') return;
+  if (keyValue.getItem(kv.prepared(userId)) === '1') return;
   await enqueueAll(getDb());
-  Storage.setItemSync(kv.cursor(userId), '0');
-  Storage.setItemSync(kv.prepared(userId), '1');
+  keyValue.setItem(kv.cursor(userId), '0');
+  keyValue.setItem(kv.prepared(userId), '1');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -189,7 +190,7 @@ type RemoteRow = {
 };
 
 async function pull(userId: string) {
-  let cursor = Number(Storage.getItemSync(kv.cursor(userId)) ?? 0);
+  let cursor = Number(keyValue.getItem(kv.cursor(userId)) ?? 0);
   const changes: RemoteChange[] = [];
   // Se baja todo antes de aplicar: una fila puede apuntar a otra que llega en una página posterior.
   for (;;) {
@@ -218,8 +219,8 @@ async function pull(userId: string) {
 
   const plan = planPull(changes, await loadSnapshot(changes));
   await downloadFiles(plan, userId);
-  applyPlan(plan);
-  Storage.setItemSync(kv.cursor(userId), String(cursor));
+  await applyPlan(plan);
+  keyValue.setItem(kv.cursor(userId), String(cursor));
 }
 
 function chunks<T>(items: T[], size = ID_CHUNK): T[][] {
@@ -306,26 +307,26 @@ async function downloadFiles(plan: PullPlan, userId: string) {
   plan.upserts = keep;
 }
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
-function setApplying(tx: Tx, applying: boolean) {
-  tx.update(syncState).set({ applying }).where(eq(syncState.id, 1)).run();
+async function setApplying(tx: Database, applying: boolean) {
+  await tx.update(syncState).set({ applying }).where(eq(syncState.id, 1)).run();
 }
 
 /** Aplica el plan en una transacción. Solo se apunta para subir lo que el plan marca. */
-function applyPlan(plan: PullPlan) {
-  getDb().transaction((tx) => {
+async function applyPlan(plan: PullPlan) {
+  await withTransaction(getDb(), async (tx) => {
     // 1. Etiquetas locales que se funden: se apartan de su nombre (único) para dejar sitio.
     for (const { from } of plan.tagMerges) {
-      tx.update(tags)
+      await tx
+        .update(tags)
         .set({ name: sql`${tags.name} || ' · ' || ${tags.id}` })
         .where(eq(tags.id, from))
         .run();
     }
 
-    setApplying(tx, true);
+    await setApplying(tx, true);
     for (const { tbl, rowId } of plan.dropPending) {
-      tx.delete(syncOutbox)
+      await tx
+        .delete(syncOutbox)
         .where(and(eq(syncOutbox.tbl, tbl), eq(syncOutbox.rowId, rowId)))
         .run();
     }
@@ -334,38 +335,41 @@ function applyPlan(plan: PullPlan) {
       if (key === 'noteTags') {
         const pair = splitNoteTagId(rowId);
         if (pair) {
-          tx.delete(noteTags)
+          await tx
+            .delete(noteTags)
             .where(and(eq(noteTags.noteId, pair.noteId), eq(noteTags.tagId, pair.tagId)))
             .run();
         }
       } else {
         const table = SYNC_TABLES[key].table as typeof tags;
-        tx.delete(table).where(eq(table.id, rowId)).run();
+        await tx.delete(table).where(eq(table.id, rowId)).run();
       }
     }
     for (const { key, row, track } of plan.upserts) {
-      if (track) setApplying(tx, false);
+      if (track) await setApplying(tx, false);
       if (key === 'noteTags') {
-        tx.insert(noteTags)
+        await tx
+          .insert(noteTags)
           .values(row as never)
           .onConflictDoNothing()
           .run();
       } else {
         const table = SYNC_TABLES[key].table as typeof tags;
-        tx.insert(table)
+        await tx
+          .insert(table)
           .values(row as never)
           .onConflictDoUpdate({ target: table.id, set: row as never })
           .run();
       }
-      if (track) setApplying(tx, true);
+      if (track) await setApplying(tx, true);
     }
-    setApplying(tx, false);
+    await setApplying(tx, false);
 
     // 3. Fusiones de etiquetas (se suben): las notas y carpetas inteligentes pasan a la que gana.
     for (const { from, to } of plan.tagMerges) {
-      tx.run(sql`INSERT OR IGNORE INTO note_tags (note_id, tag_id, created_at)
+      await tx.run(sql`INSERT OR IGNORE INTO note_tags (note_id, tag_id, created_at)
         SELECT note_id, ${to}, created_at FROM note_tags WHERE tag_id = ${from}`);
-      const filters = tx
+      const filters = await tx
         .select()
         .from(savedFilters)
         .where(like(savedFilters.queryJson, `%${from}%`))
@@ -374,12 +378,13 @@ function applyPlan(plan: PullPlan) {
         const filter = parseFilter(f.queryJson);
         if (!filter.tagIds?.includes(from)) continue;
         const tagIds = [...new Set(filter.tagIds.map((id) => (id === from ? to : id)))];
-        tx.update(savedFilters)
+        await tx
+          .update(savedFilters)
           .set({ queryJson: serializeFilter({ ...filter, tagIds }), updatedAt: Date.now() })
           .where(eq(savedFilters.id, f.id))
           .run();
       }
-      tx.delete(tags).where(eq(tags.id, from)).run();
+      await tx.delete(tags).where(eq(tags.id, from)).run();
     }
   });
 }
@@ -482,10 +487,11 @@ async function push(userId: string) {
     for (const key of rejected) skipped.add(key);
 
     // Solo se quita lo subido: si la fila cambió mientras tanto, `changed_at` ya es otro.
-    db.transaction((tx) => {
+    await withTransaction(db, async (tx) => {
       for (const e of entries) {
         if (rejected.has(rowKey(e.tbl, e.rowId))) continue;
-        tx.delete(syncOutbox)
+        await tx
+          .delete(syncOutbox)
           .where(
             and(
               eq(syncOutbox.tbl, e.tbl),

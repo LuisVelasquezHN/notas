@@ -1,4 +1,4 @@
-import Storage from 'expo-sqlite/kv-store';
+import { kv } from '@/lib/kv';
 
 /**
  * Ámbito de los datos locales (PLAN.md §9): cada cuenta tiene su propia base de datos y su carpeta
@@ -39,7 +39,7 @@ export function setActiveScope(scope: DataScope) {
   active = scope;
   // Las tareas en segundo plano (recordatorios) abren la base de datos sin la interfaz.
   try {
-    Storage.setItemSync(SCOPE_KEY, scope);
+    kv.setItem(SCOPE_KEY, scope);
   } catch {
     // En web, antes de abrir el almacén: no hay tareas en segundo plano.
   }
@@ -48,7 +48,7 @@ export function setActiveScope(scope: DataScope) {
 /** Último ámbito abierto (para las tareas en segundo plano). */
 export function rememberedScope(): DataScope {
   try {
-    return Storage.getItemSync(SCOPE_KEY) ?? GUEST_SCOPE;
+    return kv.getItem(SCOPE_KEY) ?? GUEST_SCOPE;
   } catch {
     return GUEST_SCOPE;
   }

@@ -30,6 +30,9 @@ import { confirm } from '@/lib/confirm';
 import { showSnackbar } from '@/stores/snackbar-store';
 import { MAX_CONTENT_WIDTH, fonts, spacing, typography, useTheme } from '@/theme';
 
+/** En iOS/Android el editor ocupa el resto de la pantalla y se desplaza por dentro. */
+const FILL = Platform.OS !== 'web';
+
 /** Editor de una nota segura (`id = 'new'` para una nueva). Todo se guarda cifrado. */
 export default function SecureNoteScreen() {
   usePreventCapture();
@@ -129,9 +132,12 @@ function SecureNoteEditor({
         }}
       />
       <KeyboardAvoider style={styles.root} offset={insets.top + 44}>
+        {/* iOS/Android: solo se desplaza el texto (ver la nota normal, `fill`). */}
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
+          scrollEnabled={!FILL}
+          style={styles.root}
+          contentContainerStyle={[styles.content, FILL && styles.fillContent]}
           onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
           <TextInput
             value={title}
@@ -151,7 +157,8 @@ function SecureNoteEditor({
             autoFocus={!noteId}
             onFormatChange={setFormat}
             onSelectionText={(text) => void copy(text)}
-            maxHeight={viewport || undefined}
+            fill={FILL}
+            maxHeight={FILL ? undefined : viewport || undefined}
           />
         </ScrollView>
         <View
@@ -207,6 +214,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   title: { paddingVertical: spacing.xs },
+  fillContent: { flexGrow: 1 },
   toolbarRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.xs },
   divider: { width: StyleSheet.hairlineWidth, height: 24, marginHorizontal: spacing.xs },
   toolbar: {

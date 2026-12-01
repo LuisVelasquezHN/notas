@@ -1,14 +1,12 @@
-import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
-import Storage from 'expo-sqlite/kv-store';
-
 import { openDatabase } from '@/db/client';
+import { migrateDatabase } from '@/db/migrate';
 import { GUEST_SCOPE, scopeForAccount, type DataScope } from '@/db/scope';
 import { buildBackup } from '@/features/backup/backup';
 import { lockVault } from '@/features/vault/store';
 import { t } from '@/i18n';
 import { confirm } from '@/lib/confirm';
+import { kv } from '@/lib/kv';
 
-import migrations from '../../../drizzle/migrations';
 import { accountFromSession } from './auth';
 import { LEGACY_OWNER_KEY, clearLocalData, hasPendingChanges, localNoteCount } from './engine';
 import { setPendingImport } from './pending-import';
@@ -51,17 +49,17 @@ export async function resolveInitialScope(): Promise<{
  * - si no, y había cambios sin subir: se quedan como datos sin cuenta (no se pierden).
  */
 async function migrateSingleDatabase(account: Account | null) {
-  const owner = Storage.getItemSync(LEGACY_OWNER_KEY);
+  const owner = kv.getItem(LEGACY_OWNER_KEY);
   if (!owner) return;
   const db = await openDatabase(GUEST_SCOPE);
-  await migrate(db, migrations);
+  await migrateDatabase(db);
   if (account?.id === owner) {
     setPendingImport(await buildBackup());
     await clearLocalData();
   } else if (!(await hasPendingChanges())) {
     await clearLocalData();
   }
-  Storage.removeItemSync(LEGACY_OWNER_KEY);
+  kv.removeItem(LEGACY_OWNER_KEY);
 }
 
 /**

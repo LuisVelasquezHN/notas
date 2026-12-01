@@ -55,7 +55,7 @@ jobs:
       - run: npm ci
 
       - name: Navegador de Playwright
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       # Compila la web de producción, la sirve y prueba los flujos principales (ver playwright.config.ts).
       - name: E2E web

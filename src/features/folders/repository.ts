@@ -1,6 +1,7 @@
 import { asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import { withTransaction } from '@/db/transaction';
 import { folders, notes, type Folder } from '@/db/schema';
 import { uuidv7 } from '@/lib/ids';
 import { sortKeyAfter } from '@/lib/sort-key';
@@ -65,12 +66,14 @@ export async function deleteFolder(id: string, all: Folder[]): Promise<DeletedFo
     .from(notes)
     .where(inArray(notes.folderId, folderIds));
   const now = Date.now();
-  db.transaction((tx) => {
-    tx.update(notes)
+  await withTransaction(db, async (tx) => {
+    await tx
+      .update(notes)
       .set({ folderId: null, updatedAt: now })
       .where(inArray(notes.folderId, folderIds))
       .run();
-    tx.update(folders)
+    await tx
+      .update(folders)
       .set({ deletedAt: now, updatedAt: now })
       .where(inArray(folders.id, folderIds))
       .run();
@@ -81,13 +84,15 @@ export async function deleteFolder(id: string, all: Folder[]): Promise<DeletedFo
 export async function restoreFolder({ folderIds, notes: affected }: DeletedFolder) {
   const db = getDb();
   const now = Date.now();
-  db.transaction((tx) => {
-    tx.update(folders)
+  await withTransaction(db, async (tx) => {
+    await tx
+      .update(folders)
       .set({ deletedAt: null, updatedAt: now })
       .where(inArray(folders.id, folderIds))
       .run();
     for (const note of affected) {
-      tx.update(notes)
+      await tx
+        .update(notes)
         .set({ folderId: note.folderId, updatedAt: now })
         .where(eq(notes.id, note.id))
         .run();
