@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
-import { BackHandler, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import type { Note, Tag } from '@/db/schema';
 import {
@@ -18,6 +18,7 @@ import { useSettingsStore, type NotesLayout } from '@/stores/settings-store';
 import { useUiStore } from '@/stores/ui-store';
 import { MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
+import { ColumnNoteList } from './column-note-list';
 import { NoteActionsSheet } from './note-actions-sheet';
 import { NoteCard, type CardImage } from './note-card';
 import { NoteListSkeleton } from './note-list-skeleton';
@@ -42,10 +43,16 @@ type NoteListProps = {
   reorderable?: boolean;
 };
 
-/** Columnas de la cuadrícula según el ancho disponible. */
+/** Ancho mínimo de una columna de la cuadrícula: con menos, se usan menos columnas. */
+const MIN_COLUMN_WIDTH = 170;
+
+/** Columnas de la cuadrícula: las elegidas (o según el ancho, `auto`), si caben. */
 function useGridColumns() {
   const width = Math.min(useWindowDimensions().width, MAX_CONTENT_WIDTH);
-  return width >= 720 ? 3 : 2;
+  const preference = useSettingsStore((s) => s.gridColumns);
+  const fit = Math.max(2, Math.floor(width / MIN_COLUMN_WIDTH));
+  if (preference === 'auto') return width >= 720 ? 3 : 2;
+  return Math.min(preference, fit);
 }
 
 function groupBy<T, V>(rows: T[], key: (row: T) => string, value: (row: T) => V | undefined) {
@@ -77,6 +84,7 @@ export function NoteList({
 }: NoteListProps) {
   const columns = useGridColumns();
   const grid = layout === 'grid';
+  const details = useSettingsStore((s) => s.cardDetails);
   const manual = useSettingsStore((s) => s.notesSortBy === 'manual') && reorderable;
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -170,13 +178,26 @@ export function NoteList({
       reminder={remindersByNote.get(note.id)}
       now={now}
       meta={meta?.(note)}
-      compact={!grid}
+      layout={layout}
       highlight={highlight}
       selected={selectedIds.has(note.id)}
       onPress={interactive ? () => tap(note) : undefined}
       onLongPress={interactive ? () => toggleSelection(note.id) : undefined}
     />
   );
+
+  /** Alto aproximado de una tarjeta de la cuadrícula (para repartirlas en columnas, en web). */
+  const estimateHeight = (note: Note) => {
+    let height = 56 + (note.title ? 24 : 0);
+    const image = details.images ? imagesByNote.get(note.id) : undefined;
+    if (image) height += 200 / Math.max((image.width ?? 4) / (image.height ?? 3), 0.75);
+    if (note.type === 'checklist')
+      height += Math.min(itemsByNote.get(note.id)?.length ?? 0, 8) * 24;
+    else height += Math.min(Math.ceil(note.contentText.length / 28), 8) * 20;
+    if (details.tags && tagsByNote.get(note.id)?.length) height += 28;
+    if (remindersByNote.has(note.id)) height += 28;
+    return height;
+  };
 
   let body: ReactElement;
   if (!ready) {
@@ -204,6 +225,17 @@ export function NoteList({
         renderCard={(note) => card(note, false)}
         onTap={tap}
         onHold={(note) => toggleSelection(note.id)}
+        ListHeaderComponent={ListHeaderComponent}
+        contentStyle={styles.content}
+      />
+    );
+  } else if (Platform.OS === 'web') {
+    body = (
+      <ColumnNoteList
+        notes={notes}
+        columns={grid ? columns : 1}
+        estimateHeight={estimateHeight}
+        renderCard={(note) => card(note, true)}
         ListHeaderComponent={ListHeaderComponent}
         contentStyle={styles.content}
       />

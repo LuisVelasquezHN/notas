@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IconButton } from '@/components/ui';
-import { useSettingsStore } from '@/stores/settings-store';
 
 import { SortSheet } from './sort-sheet';
+import { ViewOptionsSheet } from './view-options-sheet';
 
-/** Botones de cabecera para ordenar y alternar lista/cuadrícula. */
+/** Botones de cabecera para ordenar y elegir la vista (diseño, estilo de tarjeta…). */
 export function ListControls({ sortable = true }: { sortable?: boolean }) {
-  const layout = useSettingsStore((s) => s.notesLayout);
-  const setLayout = useSettingsStore((s) => s.setNotesLayout);
   const [sortOpen, setSortOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const { t } = useTranslation();
 
   return (
@@ -23,11 +22,13 @@ export function ListControls({ sortable = true }: { sortable?: boolean }) {
         />
       ) : null}
       <IconButton
-        icon={layout === 'grid' ? 'list' : 'grid'}
-        accessibilityLabel={layout === 'grid' ? t('sort.asList') : t('sort.asGrid')}
-        onPress={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
+        icon="tune"
+        accessibilityLabel={t('view.title')}
+        testID="view-options"
+        onPress={() => setViewOpen(true)}
       />
       <SortSheet visible={sortOpen} onClose={() => setSortOpen(false)} />
+      <ViewOptionsSheet visible={viewOpen} onClose={() => setViewOpen(false)} />
     </>
   );
 }
