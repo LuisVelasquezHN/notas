@@ -7,6 +7,7 @@ import { Linking, Platform, Pressable, StyleSheet, Switch, View } from 'react-na
 import { AppLogo, Button, Chip, Icon, Screen, Text, type IconName } from '@/components/ui';
 import { exportBackup, importBackupFromFile } from '@/features/backup/actions';
 import { InstallSection } from '@/features/install/components/install-section';
+import { ViewOptionsSheet } from '@/features/notes/components/view-options-sheet';
 import { useShortcutsHelp } from '@/features/shortcuts/store';
 import { useNotificationPermission } from '@/features/reminders/hooks/use-notification-permission';
 import { confirmIdentity } from '@/features/security/actions';
@@ -33,6 +34,7 @@ export default function SettingsScreen() {
   const setLanguage = useSettingsStore((s) => s.setLanguage);
   const setOnboarded = useSettingsStore((s) => s.setOnboarded);
   const languageOptions: LanguagePreference[] = ['system', ...LANGUAGES];
+  const [viewOpen, setViewOpen] = useState(false);
 
   return (
     <Screen scroll>
@@ -77,7 +79,14 @@ export default function SettingsScreen() {
             ))}
           </ChipGroup>
         </View>
+        <ActionRow
+          icon="tune"
+          label={t('view.open')}
+          hint={t('view.openHint')}
+          onPress={() => setViewOpen(true)}
+        />
       </Section>
+      <ViewOptionsSheet visible={viewOpen} onClose={() => setViewOpen(false)} />
 
       <Section title={t('settings.language')}>
         <ChipGroup label={t('settings.language')}>

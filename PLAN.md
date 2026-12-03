@@ -348,6 +348,11 @@ drizzle/                    # SQL de migraciones generado por drizzle-kit
 - [x] Betas: perfiles con entornos de EAS (`environment`, `EXPO_PUBLIC_APP_ENV`), envío a TestFlight y a la pista interna de Google Play (`eas.json`), workflow manual `.eas/workflows/beta.yml`
 - [x] Fichas: App Store en `store.config.json` (EAS Metadata, es-ES y en-US: título, subtítulo, descripción, palabras clave, categorías, edad 4+) y Google Play en `store/google-play/`. Guía de lanzamiento en `store/README.md`
 - [x] Tests unitarios: limpieza de mensajes de error, ajuste de informes por defecto
+- [x] **Safari, vistas y personalización (01/02-12):**
+  - Web en Safari: COEP `require-corp`, escrituras de SQLite asíncronas en web (`sqlite-proxy`), preferencias en `localStorage`, se libera SQLite al salir de la página (sin "otra ventana" al iniciar sesión)
+  - En el móvil, en una nota solo se desplaza el texto
+  - Lista: en web, columnas que coloca el navegador (con FlashList las tarjetas aparecían amontonadas al volver atrás); tarjetas de relleno mientras cargan los datos
+  - **Vista** (botón de ajustes de la lista o Ajustes → Apariencia): cuadrícula, lista o compacta; tarjetas con relleno, con borde o elevadas; cuánto texto se ve; columnas (auto, 2, 3, 4); mostrar fecha, etiquetas e imágenes. En web, las tarjetas se levantan al pasar el ratón
 - [ ] **Pendiente (necesita cuentas):** `eas init`, variables de Sentry en EAS, crear las apps en App Store Connect y Google Play (primera subida a Play a mano), primer `eas deploy` (las URL de las fichas asumen `notas.expo.app`), datos de contacto para la revisión de Apple, capturas de pantalla. Revisar el email de contacto de la política (`src/lib/app-info.ts`) y que el nombre de la ficha esté libre
 - [ ] **Pendiente:** ejecutar los flujos de Maestro (no hay simulador ni Maestro en esta máquina: solo se validó su sintaxis) y probar Sentry con una compilación real (sin DSN no se envía nada)
 - [ ] **No incluido:** EAS Update (necesita `eas init`; los canales ya están en `eas.json`), source maps de la web en Sentry, PWA/manifest

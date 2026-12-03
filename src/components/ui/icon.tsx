@@ -158,6 +158,8 @@ const ICONS = {
   photoSmall: { ios: 'photo', android: 'photo_size_select_small', web: 'photo_size_select_small' },
   photoMedium: { ios: 'photo', android: 'photo_size_select_large', web: 'photo_size_select_large' },
   photoFull: { ios: 'photo', android: 'photo_size_select_actual', web: 'photo_size_select_actual' },
+  tune: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
+  viewCompact: { ios: 'list.dash', android: 'view_headline', web: 'view_headline' },
 } satisfies Record<string, SymbolName>;
 
 export type IconName = keyof typeof ICONS;
